@@ -4,7 +4,8 @@ from langchain_community.vectorstores import FAISS
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain_core.prompts import PromptTemplate
-
+from langchain_core.runnables import RunnableParallel, RunnablePassthrough, RunnableLambda
+from langchain_core.output_parsers import StrOutputParser
 
 load_dotenv()
 
@@ -129,17 +130,36 @@ retrieved_docs = retriever.invoke(query)
 # print(retrieved_docs)
 
 # we need to convert the doc objects to text because the prompt expects text input
-context_texts = "\n\n".join([doc.page_content for doc in retrieved_docs])
+# context_texts = "\n\n".join([doc.page_content for doc in retrieved_docs])
 
 
-final_prompt = prompt.invoke({
-    "context": context_texts,
-    "question": query,
-})
-
+# final_prompt = prompt.invoke({
+#     "context": context_texts,
+#     "question": query,
+# })
 
 # Generation 
-response = llm.invoke(final_prompt)
-print("Answer:")
-print(response.content)
+# response = llm.invoke(final_prompt)
+# print("Answer:")
+# print(response.content)
+
+# Generation using chains and runnables
+# creating a chain 
+def format_docs(retrieved_docs):
+  context_text = "\n\n".join(doc.page_content for doc in retrieved_docs)
+  return context_text
+
+
+
+parallel_chain = RunnableParallel({
+    "context" : retriever | RunnableLambda(format_docs),
+    "question": RunnablePassthrough(),
+})
+
+parser = StrOutputParser()
+
+main_chain = parallel_chain | prompt | llm | parser
+
+result = main_chain.invoke(query)
+print("Answer from chain:", result)
 
